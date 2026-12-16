@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>تسجيل الحفظ</title>
+<style>
+body{font-family:Tahoma,Arial,sans-serif;background:#f4f6f5;color:#1d2b26;margin:0;padding:14px;max-width:520px;margin-inline:auto}
+h1{color:#1e6b4f;font-size:21px}
+label{display:block;font-weight:bold;margin-top:12px}
+input,select,button{width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:12px;margin-top:6px;border:1px solid #aab5b0;border-radius:8px;background:#fff;color:inherit}
+#res button{text-align:right}
+.save{background:#1e6b4f;color:#fff;border:0;margin-top:16px}
+button:disabled{opacity:.6}
+#chosen{background:#e6f4ea;border:1px solid #1e6b4f;border-radius:8px;padding:12px;margin-top:12px}
+#msg{font-weight:bold;margin-top:12px}
+.err{color:#a50e0e}
+</style>
+</head>
+<body>
+<h1 id="title">تسجيل الحفظ</h1>
+<div id="msg" role="status">جارٍ التحميل...</div>
+<div id="app" hidden>
+  <label for="q">اكتب أول حروف اسم الطالب</label>
+  <input id="q" autocomplete="off">
+  <div id="res"></div>
+  <div id="form" hidden>
+    <div id="chosen"></div>
+    <p id="prog"></p>
+    <label for="y">السنة</label><select id="y"></select>
+    <label for="p">الجزء</label><select id="p"></select>
+    <label for="m">شهر الإتمام</label><select id="m"></select>
+    <button class="save" id="save">حفظ</button>
+  </div>
+</div>
+<script>
+// ضع هنا رابط تطبيق الويب (ينتهي بـ /exec)
+var API_URL = 'https://script.google.com/macros/s/AKfycby9QCRpR5fhaJ5wrWDXdzAH2gZ2u639s6uj0ZD0Zl3mA9HQVxQUfhfITeHYU6w4weoIbQ/exec';
+
+var token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
+var sel = null, timer = null, searchNo = 0, progNo = 0;
+function $(i) { return document.getElementById(i); }
+function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'err' : ''; }
+
+// text/plain بدون كوكيز: لا يتدخل حساب Google المسجَّل على الجهاز
+function api(action, data) {
+  return fetch(API_URL, {
+    method: 'POST', credentials: 'omit', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action, token: token }, data))
+  }).then(function (r) { return r.json(); })
+    .catch(function () { throw new Error('تعذّر الاتصال. تأكد من الإنترنت وحاول مرة أخرى'); })
+    .then(function (r) { if (!r.ok) throw new Error(r.error); return r; });
+}
+function fail(e) { say(e.message, true); }
+function fill(id, arr, def) {
+  arr.forEach(function (v) { $(id).add(new Option(v, v, false, String(v) === String(def))); });
+}
+function range(n) { return Array.from({ length: n }, function (_, i) { return i + 1; }); }
+
+function progress() {
+  if (!sel) return;
+  var no = ++progNo;
+  $('prog').textContent = '';
+  api('progress', { label: sel.label, year: $('y').value }).then(function (r) {
+    if (no !== progNo) return;
+    $('prog').textContent = 'المسجَّل لهذه السنة: ' + r.count + ' جزء' + (r.list.length ? ' (' + r.list.join('، ') + ')' : '');
+  }).catch(fail);
+}
+function choose(s) {
+  sel = s;
+  searchNo++;
+  $('chosen').textContent = 'الطالب: ' + s.name + ' (' + s.id + ')';
+  $('form').hidden = false;
+  $('res').textContent = '';
+  $('q').value = s.name;
+  say('');
+  progress();
+}
+$('q').addEventListener('input', function () {
+  clearTimeout(timer);
+  sel = null; progNo++; $('form').hidden = true;
+  var q = $('q').value.trim(), no = ++searchNo;
+  $('res').textContent = '';
+  if (!q) return;
+  timer = setTimeout(function () {
+    api('search', { q: q }).then(function (r) {
+      if (no !== searchNo) return;
+      say(r.list.length ? '' : 'لا توجد مطابقات');
+      r.list.forEach(function (s) {
+        var b = document.createElement('button');
+        b.textContent = s.name + ' (' + s.id + ')';
+        b.onclick = function () { choose(s); };
+        $('res').appendChild(b);
+      });
+    }).catch(fail);
+  }, 500);
+});
+$('y').addEventListener('change', progress);
+$('save').addEventListener('click', function () {
+  var who = sel.name, part = $('p').value, month = $('m').value;
+  $('save').disabled = true;
+  say('جارٍ الحفظ...');
+  api('save', { payload: { label: sel.label, year: $('y').value, part: part, month: month } })
+    .then(function () { say('تم حفظ الجزء ' + part + ' بشهر ' + month + ' للطالب ' + who + ' ✓'); progress(); })
+    .catch(fail)
+    .then(function () { $('save').disabled = false; });
+});
+
+if (!token) say('الرابط ناقص. اطلب رابط مركزك من المدير', true);
+else api('config').then(function (r) {
+  $('title').textContent = 'تسجيل حفظ - مركز ' + r.center;
+  fill('y', r.years, new Date().getFullYear());
+  fill('p', range(30), 1);
+  fill('m', range(12), new Date().getMonth() + 1);
+  $('app').hidden = false;
+  say('');
+}).catch(fail);
+</script>
+</body>
+</html>

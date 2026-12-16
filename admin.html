@@ -1,0 +1,110 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>الإدارة والإحصائيات</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{font-family:Tajawal,Tahoma,sans-serif;background:#eef4f1;color:#14302a;margin:0 auto;padding:14px;max-width:1100px}
+header,section,#kpi div{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px #0f5c4612}
+header{background:linear-gradient(135deg,#0f5c46,#1f8a68);color:#fff}h1{margin:0;font-size:22px}h2{font-size:18px;margin:0 0 10px}
+section{margin-top:14px;overflow-x:auto}
+input,select,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #cfded8;background:#fff;color:#14302a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+#kpi b{display:block;font-size:30px;color:#0f5c46}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid #e5eeea;text-align:right}
+th{cursor:pointer}
+.bar{height:9px;border-radius:6px;background:#1f8a68}
+#months{display:flex;align-items:flex-end;gap:6px;height:170px}#months div{flex:1;text-align:center;font-size:13px}
+#months i{display:block;background:#1f8a68;border-radius:6px 6px 0 0}
+</style></head><body>
+<header><h1>لوحة الإدارة والإحصائيات</h1></header>
+<section id="login"><input id="pass" type="password" placeholder="كلمة السر"> <button id="go">دخول</button> <span id="msg" role="status"></span></section>
+<main id="app" hidden>
+<section><select id="fy"></select> <select id="fm"></select> <select id="fc"></select> <select id="fg"></select> <select id="fp"></select> <select id="fu"></select> <button id="reload">تحديث</button> <button id="csv">تنزيل ترتيب المراكز</button></section>
+<div class="grid" id="kpi"></div>
+<section><h2>الأجزاء المنجزة حسب الشهر</h2><div id="months"></div></section>
+<section><h2>تنافس المراكز (اضغط عنوان العمود للترتيب)</h2><table id="rank"></table></section>
+<section><h2>توصيات مقترحة</h2><ul id="tips"></ul></section>
+<section><h2>أكثر الطلاب إنجازاً</h2><table id="top"></table></section>
+</main>
+<script>
+var API_URL='https://script.google.com/macros/s/AKfycby9QCRpR5fhaJ5wrWDXdzAH2gZ2u639s6uj0ZD0Zl3mA9HQVxQUfhfITeHYU6w4weoIbQ/exec';
+var D=null,pass='',sortBy=3,rows=[];
+function $(i){return document.getElementById(i)}
+function el(tag,text,parent){var e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(parent)parent.appendChild(e);return e}
+function load(){
+  $('msg').textContent='جارٍ تحميل البيانات...';
+  fetch(API_URL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'admin',pass:pass})})
+  .then(function(r){return r.json()}).then(function(r){
+    if(!r.ok)throw new Error(r.error);
+    D=r;$('msg').textContent='';$('login').hidden=true;$('app').hidden=false;filters();draw();
+  }).catch(function(e){$('login').hidden=false;$('msg').textContent=e.message});
+}
+function options(id,label,values){
+  var s=$(id),old=s.value;s.textContent='';s.add(new Option(label+': الكل',''));
+  values.forEach(function(v){s.add(new Option(label+': '+v,v))});
+  s.value=old;if(s.selectedIndex<0)s.value='';
+}
+function uniq(i){return Array.from(new Set(D.pres.map(function(r){return String(r[i])}))).sort()}
+var first=true;
+function filters(){
+  options('fy','السنة',uniq(3));options('fm','الشهر',[1,2,3,4,5,6,7,8,9,10,11,12]);options('fc','المركز',D.centers);
+  options('fg','الجنس',uniq(2));options('fp','البرنامج',uniq(7));options('fu','المقرأة/الحلقة',uniq(8));
+  if(first){$('fy').value=String(new Date().getFullYear());if($('fy').selectedIndex<0)$('fy').value='';first=false}
+}
+// facts: 3 سنة، 5 شهر، 6 مركز | pres: 3 سنة، 4 من، 5 إلى، 6 مركز
+function match(r,isFact,skip){
+  var v=function(id){return skip===id?'':$(id).value};
+  var m=v('fm');
+  return (!v('fy')||String(r[3])===v('fy'))&&(!m||(isFact?r[5]==m:(r[4]<=+m&&r[5]>=+m)))&&
+    (!v('fc')||r[6]===v('fc'))&&(!v('fg')||r[2]===v('fg'))&&(!v('fp')||r[7]===v('fp'))&&(!v('fu')||r[8]===v('fu'));
+}
+function count(list){return new Set(list.map(function(r){return r[0]})).size}
+function pct(a,b){return b?Math.round(a*100/b):0}
+function table(id,head,body){
+  var t=$(id);t.textContent='';var h=el('tr',undefined,t);
+  head.forEach(function(x,i){var th=el('th',x,h);if(id==='rank'&&i)th.onclick=function(){sortBy=i;draw()}});
+  body.forEach(function(r){var tr=el('tr',undefined,t);r.forEach(function(x){var td=el('td',undefined,tr);if(x&&x.nodeType)td.appendChild(x);else td.textContent=x})});
+}
+function draw(){
+  var F=D.facts.filter(function(r){return match(r,true)}),P=D.pres.filter(function(r){return match(r,false)});
+  var students=count(P),done=count(F);
+  $('kpi').textContent='';
+  [['الطلاب',students],['الأجزاء المنجزة',F.length],['طلاب لديهم إنجاز',pct(done,students)+'%'],['متوسط الأجزاء للطالب',students?(F.length/students).toFixed(2):0],['إدخالات غير مدققة',D.unreviewed]]
+  .forEach(function(k){var d=el('div',undefined,$('kpi'));el('b',k[1],d);el('span',k[0],d)});
+  var noM=D.facts.filter(function(r){return match(r,true,'fm')});
+  var per=[];for(var m=1;m<=12;m++)per.push(noM.filter(function(r){return r[5]==m}).length);
+  var max=Math.max.apply(null,per.concat(1));$('months').textContent='';
+  per.forEach(function(n,i){var d=el('div',undefined,$('months'));el('span',n,d);el('i',undefined,d).style.height=(n*120/max)+'px';el('span',i+1,d)});
+  // الشهر المقارن: المختار، أو آخر شهر فيه إنجاز
+  var cm=+$('fm').value||per.reduce(function(a,n,i){return n?i+1:a},0);
+  var CF=noM.filter(function(r){return match(r,true,'fm')});
+  rows=D.centers.filter(function(c){return !$('fc').value||c===$('fc').value}).map(function(c){
+    var p=P.filter(function(r){return r[6]===c}),f=F.filter(function(r){return r[6]===c}),s=count(p);
+    var at=function(m){return CF.filter(function(r){return r[6]===c&&r[5]==m}).length};
+    return [c,s,f.length,s?+(f.length/s).toFixed(2):0,pct(count(f),s),cm>1?at(cm)-at(cm-1):0];
+  }).filter(function(r){return r[1]||r[2]});
+  rows.sort(function(a,b){return b[sortBy]-a[sortBy]||b[2]-a[2]});
+  var top=Math.max.apply(null,rows.map(function(r){return r[sortBy]}).concat(1));
+  table('rank',['المركز','الطلاب','الأجزاء','المتوسط','نسبة المنجزين %','التغير عن الشهر السابق',''],rows.map(function(r){
+    var b=el('div');b.className='bar';b.style.width=Math.max(0,r[sortBy]*120/top)+'px';return r.concat([b])}));
+  $('tips').textContent='';var avg=pct(done,students);
+  rows.forEach(function(r){
+    var t=[];
+    if(!r[2])t.push('لا إنجاز مسجّل: تأكدوا من رفع البيانات');
+    else if(r[4]<avg-15)t.push('نسبة المنجزين '+r[4]+'% أقل من العامة '+avg+'%: متابعة الطلاب غير المنجزين');
+    if(r[5]<0)t.push('تراجع '+(-r[5])+' جزء في الشهر '+cm+' عن سابقه: معرفة السبب');
+    if(t.length)el('li','مركز '+r[0]+' — '+t.join('، '),$('tips'));
+  });
+  if(!$('tips').children.length)el('li','لا توجد ملاحظات ضمن الفلاتر الحالية',$('tips'));
+  var by={};F.forEach(function(r){(by[r[0]]=by[r[0]]||[r[1],r[6],0])[2]++});
+  table('top',['الاسم','المركز','الأجزاء'],Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b[2]-a[2]}).slice(0,15));
+}
+$('go').onclick=function(){pass=$('pass').value;load()};
+$('pass').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
+$('reload').onclick=load;
+['fy','fm','fc','fg','fp','fu'].forEach(function(i){$(i).onchange=draw});
+$('csv').onclick=function(){
+  var text='\ufeff'+[['المركز','الطلاب','الأجزاء','المتوسط','نسبة المنجزين','التغير']].concat(rows).map(function(r){return r.map(function(x){return '"'+String(x).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+  var a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download='ترتيب-المراكز.csv';a.click();
+};
+</script></body></html>

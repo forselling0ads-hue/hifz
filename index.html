@@ -5,16 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>تسجيل الحفظ</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 <style>
-body{font-family:Tahoma,Arial,sans-serif;background:#f4f6f5;color:#1d2b26;margin:0;padding:14px;max-width:520px;margin-inline:auto}
-h1{color:#1e6b4f;font-size:21px}
-label{display:block;font-weight:bold;margin-top:12px}
-input,select,button{width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:12px;margin-top:6px;border:1px solid #aab5b0;border-radius:8px;background:#fff;color:inherit}
-#res button{text-align:right}
-.save{background:#1e6b4f;color:#fff;border:0;margin-top:16px}
+body{font-family:Tajawal,Tahoma,sans-serif;background:#eef4f1;color:#14302a;margin:0 auto;padding:0 14px 30px;max-width:520px}
+h1{background:linear-gradient(135deg,#0f5c46,#1f8a68);color:#fff;font-size:21px;margin:0 -14px 14px;padding:22px 18px;border-radius:0 0 22px 22px}
+label{display:block;font-weight:700;margin-top:14px}
+input,select,button{width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:13px;margin-top:6px;border:1px solid #cfded8;border-radius:12px;background:#fff;color:inherit}
+input:focus,select:focus,button:focus-visible{outline:2px solid #1f8a68}
+#res button{text-align:right;box-shadow:0 2px 6px #0f5c4614}
+.save{background:#0f5c46;color:#fff;border:0;margin-top:18px;font-weight:700}
 button:disabled{opacity:.6}
-#chosen{background:#e6f4ea;border:1px solid #1e6b4f;border-radius:8px;padding:12px;margin-top:12px}
-#msg{font-weight:bold;margin-top:12px}
+#chosen{background:#d9efe6;border-radius:12px;padding:14px;margin-top:12px;font-weight:700}
+#msg{font-weight:700;margin-top:12px}
 .err{color:#a50e0e}
 </style>
 </head>
@@ -39,7 +41,7 @@ button:disabled{opacity:.6}
 var API_URL = 'https://script.google.com/macros/s/AKfycby9QCRpR5fhaJ5wrWDXdzAH2gZ2u639s6uj0ZD0Zl3mA9HQVxQUfhfITeHYU6w4weoIbQ/exec';
 
 var token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
-var sel = null, timer = null, searchNo = 0, progNo = 0;
+var sel = null, progNo = 0;
 function $(i) { return document.getElementById(i); }
 function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'err' : ''; }
 
@@ -70,7 +72,6 @@ function progress() {
 }
 function choose(s) {
   sel = s;
-  searchNo++;
   $('chosen').textContent = 'الطالب: ' + s.name + ' (' + s.id + ')';
   $('form').hidden = false;
   $('res').textContent = '';
@@ -78,24 +79,26 @@ function choose(s) {
   say('');
   progress();
 }
+// البحث على الجهاز نفسه: الأسماء تُحمَّل مرة واحدة عند فتح الصفحة
+var students = [];
+function norm(t) {
+  return String(t).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+}
 $('q').addEventListener('input', function () {
-  clearTimeout(timer);
   sel = null; progNo++; $('form').hidden = true;
-  var q = $('q').value.trim(), no = ++searchNo;
   $('res').textContent = '';
+  say('');
+  var q = norm($('q').value);
   if (!q) return;
-  timer = setTimeout(function () {
-    api('search', { q: q }).then(function (r) {
-      if (no !== searchNo) return;
-      say(r.list.length ? '' : 'لا توجد مطابقات');
-      r.list.forEach(function (s) {
-        var b = document.createElement('button');
-        b.textContent = s.name + ' (' + s.id + ')';
-        b.onclick = function () { choose(s); };
-        $('res').appendChild(b);
-      });
-    }).catch(fail);
-  }, 500);
+  var list = students.filter(function (s) { return norm(s.name).indexOf(q) >= 0; }).slice(0, 30);
+  if (!list.length) say('لا توجد مطابقات');
+  list.forEach(function (s) {
+    var btn = document.createElement('button');
+    btn.textContent = s.name + ' (' + s.id + ')';
+    btn.onclick = function () { choose(s); };
+    $('res').appendChild(btn);
+  });
 });
 $('y').addEventListener('change', progress);
 $('save').addEventListener('click', function () {
@@ -114,6 +117,7 @@ else api('config').then(function (r) {
   fill('y', r.years, new Date().getFullYear());
   fill('p', range(30), 1);
   fill('m', range(12), new Date().getMonth() + 1);
+  students = r.students || [];
   $('app').hidden = false;
   say('');
 }).catch(fail);

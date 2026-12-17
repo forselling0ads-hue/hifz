@@ -35,6 +35,7 @@ button:disabled{opacity:.6}
     <label for="m">شهر الإتمام</label><select id="m"></select>
     <button class="save" id="save">حفظ</button>
   </div>
+  <div id="sent" aria-live="polite"></div>
 </div>
 <script>
 // ضع هنا رابط تطبيق الويب (ينتهي بـ /exec)
@@ -101,18 +102,27 @@ $('q').addEventListener('input', function () {
   });
 });
 $('y').addEventListener('change', progress);
+// الإرسال في الخلفية: الموجه يكمل الإدخال التالي دون انتظار
+var chain = Promise.resolve(), pending = 0;
 $('save').addEventListener('click', function () {
-  var who = sel.name, part = $('p').value, month = $('m').value;
-  $('save').disabled = true;
-  say('جارٍ الحفظ...');
-  api('save', { payload: { label: sel.label, year: $('y').value, part: part, month: month } })
-    .then(function (r) {
-      say('تم حفظ الجزء ' + part + ' بشهر ' + month + ' للطالب ' + who + ' ✓');
-      if (sel && sel.name === who) { progNo++; $('prog').textContent = 'المسجَّل لهذه السنة: ' + r.count + ' جزء (' + r.list.join('، ') + ')'; }
-    })
-    .catch(fail)
-    .then(function () { $('save').disabled = false; });
+  var who = sel, year = $('y').value, part = $('p').value, month = $('m').value;
+  var line = document.createElement('p');
+  var text = who.name + ' • الجزء ' + part + ' • شهر ' + month + ' • ' + year;
+  line.textContent = '⏳ جارٍ الإرسال: ' + text;
+  $('sent').prepend(line);
+  pending++;
+  chain = chain.then(function () {
+    return api('save', { payload: { label: who.label, year: year, part: part, month: month } })
+      .then(function (r) {
+        line.textContent = '✓ تم: ' + text;
+        if (sel === who && $('y').value === year) { progNo++; $('prog').textContent = 'المسجَّل لهذه السنة: ' + r.count + ' جزء (' + r.list.join('، ') + ')'; }
+      })
+      .catch(function (e) { line.textContent = '✗ لم يُحفظ: ' + text + ' — ' + e.message; line.className = 'err'; })
+      .then(function () { pending--; });
+  });
+  if (Number(part) < 30) $('p').value = Number(part) + 1;
 });
+window.addEventListener('beforeunload', function (e) { if (pending) { e.preventDefault(); e.returnValue = ''; } });
 
 if (!token) say('الرابط ناقص. اطلب رابط مركزك من المدير', true);
 else api('config').then(function (r) {

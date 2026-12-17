@@ -19,12 +19,12 @@ th{cursor:pointer}
 <header><h1>لوحة الإدارة والإحصائيات</h1></header>
 <section id="login"><input id="pass" type="password" placeholder="كلمة السر"> <button id="go">دخول</button> <span id="msg" role="status"></span></section>
 <main id="app" hidden>
-<section><select id="fy"></select> <select id="fm"></select> <select id="fc"></select> <select id="fg"></select> <select id="fp"></select> <select id="fu"></select> <button id="reload">تحديث</button> <button id="csv">تنزيل ترتيب المراكز</button></section>
+<section><select id="fy"></select> <select id="fm"></select> <select id="fj"></select> <select id="fc"></select> <select id="fg"></select> <select id="fp"></select> <select id="fu"></select> <button id="reload">تحديث</button> <button id="csv">تنزيل ترتيب المراكز</button></section>
 <div class="grid" id="kpi"></div>
 <section><h2>الأجزاء المنجزة حسب الشهر</h2><div id="months"></div></section>
 <section><h2>تنافس المراكز (اضغط عنوان العمود للترتيب)</h2><table id="rank"></table></section>
 <section><h2>توصيات مقترحة</h2><ul id="tips"></ul></section>
-<section><h2>أكثر الطلاب إنجازاً</h2><table id="top"></table></section>
+<section><h2>الطلاب (الأكثر إنجازاً، أو كل من أتمّ الجزء المختار)</h2><table id="top"></table></section>
 </main>
 <script>
 var API_URL='https://script.google.com/macros/s/AKfycby9QCRpR5fhaJ5wrWDXdzAH2gZ2u639s6uj0ZD0Zl3mA9HQVxQUfhfITeHYU6w4weoIbQ/exec';
@@ -47,7 +47,7 @@ function options(id,label,values){
 function uniq(i){return Array.from(new Set(D.pres.map(function(r){return String(r[i])}))).sort()}
 var first=true;
 function filters(){
-  options('fy','السنة',uniq(3));options('fm','الشهر',[1,2,3,4,5,6,7,8,9,10,11,12]);options('fc','المركز',D.centers);
+  options('fy','السنة',uniq(3));options('fm','الشهر',[1,2,3,4,5,6,7,8,9,10,11,12]);options('fc','المركز',D.centers);options('fj','الجزء',Array.from({length:30},function(_,i){return i+1}));
   options('fg','الجنس',uniq(2));options('fp','البرنامج',uniq(7));options('fu','المقرأة/الحلقة',uniq(8));
   if(first){$('fy').value=String(new Date().getFullYear());if($('fy').selectedIndex<0)$('fy').value='';first=false}
 }
@@ -55,7 +55,7 @@ function filters(){
 function match(r,isFact,skip){
   var v=function(id){return skip===id?'':$(id).value};
   var m=v('fm');
-  return (!v('fy')||String(r[3])===v('fy'))&&(!m||(isFact?r[5]==m:(r[4]<=+m&&r[5]>=+m)))&&
+  return (!v('fy')||String(r[3])===v('fy'))&&(!isFact||!v('fj')||r[4]==v('fj'))&&(!m||(isFact?r[5]==m:(r[4]<=+m&&r[5]>=+m)))&&
     (!v('fc')||r[6]===v('fc'))&&(!v('fg')||r[2]===v('fg'))&&(!v('fp')||r[7]===v('fp'))&&(!v('fu')||r[8]===v('fu'));
 }
 function count(list){return new Set(list.map(function(r){return r[0]})).size}
@@ -69,7 +69,7 @@ function draw(){
   var F=D.facts.filter(function(r){return match(r,true)}),P=D.pres.filter(function(r){return match(r,false)});
   var students=count(P),done=count(F);
   $('kpi').textContent='';
-  [['الطلاب',students],['الأجزاء المنجزة',F.length],['طلاب لديهم إنجاز',pct(done,students)+'%'],['متوسط الأجزاء للطالب',students?(F.length/students).toFixed(2):0],['إدخالات غير مدققة',D.unreviewed]]
+  [['الطلاب',students],['الأجزاء المنجزة',F.length],[$('fj').value?'أتمّوا الجزء '+$('fj').value:'طلاب لديهم إنجاز',done+' ('+pct(done,students)+'%)'],['متوسط الأجزاء للطالب',students?(F.length/students).toFixed(2):0],['إدخالات غير مدققة',D.unreviewed]]
   .forEach(function(k){var d=el('div',undefined,$('kpi'));el('b',k[1],d);el('span',k[0],d)});
   var noM=D.facts.filter(function(r){return match(r,true,'fm')});
   var per=[];for(var m=1;m<=12;m++)per.push(noM.filter(function(r){return r[5]==m}).length);
@@ -81,11 +81,11 @@ function draw(){
   rows=D.centers.filter(function(c){return !$('fc').value||c===$('fc').value}).map(function(c){
     var p=P.filter(function(r){return r[6]===c}),f=F.filter(function(r){return r[6]===c}),s=count(p);
     var at=function(m){return CF.filter(function(r){return r[6]===c&&r[5]==m}).length};
-    return [c,s,f.length,s?+(f.length/s).toFixed(2):0,pct(count(f),s),cm>1?at(cm)-at(cm-1):0];
+    return [c,s,$('fj').value?count(f):f.length,s?+(f.length/s).toFixed(2):0,pct(count(f),s),cm>1?at(cm)-at(cm-1):0];
   }).filter(function(r){return r[1]||r[2]});
   rows.sort(function(a,b){return b[sortBy]-a[sortBy]||b[2]-a[2]});
   var top=Math.max.apply(null,rows.map(function(r){return r[sortBy]}).concat(1));
-  table('rank',['المركز','الطلاب','الأجزاء','المتوسط','نسبة المنجزين %','التغير عن الشهر السابق',''],rows.map(function(r){
+  table('rank',['المركز','الطلاب',$('fj').value?'عدد من أتمّ الجزء':'الأجزاء','المتوسط',$('fj').value?'نسبة من أتمّ الجزء %':'نسبة المنجزين %','التغير عن الشهر السابق',''],rows.map(function(r){
     var b=el('div');b.className='bar';b.style.width=Math.max(0,r[sortBy]*120/top)+'px';return r.concat([b])}));
   $('tips').textContent='';var avg=pct(done,students);
   rows.forEach(function(r){
@@ -97,12 +97,13 @@ function draw(){
   });
   if(!$('tips').children.length)el('li','لا توجد ملاحظات ضمن الفلاتر الحالية',$('tips'));
   var by={};F.forEach(function(r){(by[r[0]]=by[r[0]]||[r[1],r[6],0])[2]++});
-  table('top',['الاسم','المركز','الأجزاء'],Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b[2]-a[2]}).slice(0,15));
+  var part=$('fj').value;
+  table('top',['الاسم','المركز',part?'مرات التسجيل':'الأجزاء'],Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b[2]-a[2]}).slice(0,part?500:15));
 }
 $('go').onclick=function(){pass=$('pass').value;load()};
 $('pass').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
 $('reload').onclick=load;
-['fy','fm','fc','fg','fp','fu'].forEach(function(i){$(i).onchange=draw});
+['fy','fm','fj','fc','fg','fp','fu'].forEach(function(i){$(i).onchange=draw});
 $('csv').onclick=function(){
   var text='\ufeff'+[['المركز','الطلاب','الأجزاء','المتوسط','نسبة المنجزين','التغير']].concat(rows).map(function(r){return r.map(function(x){return '"'+String(x).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
   var a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download='ترتيب-المراكز.csv';a.click();

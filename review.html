@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>تدقيق الإدخالات</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{font-family:Tajawal,Tahoma,sans-serif;background:#eef4f1;color:#14302a;margin:0 auto;padding:14px;max-width:1100px}
+header,section,#kpi div{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px #0f5c4612}
+header{background:linear-gradient(135deg,#0f5c46,#1f8a68);color:#fff}h1{margin:0;font-size:22px}h2{font-size:18px;margin:0 0 10px}
+section{margin-top:14px;overflow-x:auto}
+input,select,button{font:inherit;padding:10px;border-radius:10px;border:1px solid #cfded8;background:#fff;color:#14302a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+#kpi b{display:block;font-size:30px;color:#0f5c46}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid #e5eeea;text-align:right}
+th{cursor:pointer}
+.bar{height:9px;border-radius:6px;background:#1f8a68}
+#months{display:flex;align-items:flex-end;gap:6px;height:170px}#months div{flex:1;text-align:center;font-size:13px}
+#months i{display:block;background:#1f8a68;border-radius:6px 6px 0 0}
+</style></head><body>
+<header><h1>تدقيق إدخالات الموجهين</h1></header>
+<section id="login"><input id="pass" type="password" placeholder="كلمة السر"> <button id="go">دخول</button></section>
+<p id="msg" role="status"></p>
+<main id="app" hidden><button id="reload">تحديث القائمة</button><div id="list"></div></main>
+<script>
+var API_URL='https://script.google.com/macros/s/AKfycby9QCRpR5fhaJ5wrWDXdzAH2gZ2u639s6uj0ZD0Zl3mA9HQVxQUfhfITeHYU6w4weoIbQ/exec';var pass='';
+function $(i){return document.getElementById(i)}
+function el(t,x,p){var e=document.createElement(t);if(x!==undefined)e.textContent=x;if(p)p.appendChild(e);return e}
+function api(d){return fetch(API_URL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:'review',pass:pass},d))})
+  .then(function(r){return r.json()}).then(function(r){if(!r.ok)throw new Error(r.error);return r})}
+function say(t){$('msg').textContent=t}
+function load(){say('جارٍ التحميل...');api({}).then(function(r){
+  $('login').hidden=true;$('app').hidden=false;$('list').textContent='';say('غير المدقق: '+r.total);
+  r.list.forEach(card);
+}).catch(function(e){say(e.message)})}
+function card(x){
+  var c=el('section',undefined,$('list'));
+  el('h2',x.name+' ('+x.id+')',c);
+  el('p','مركز '+x.center+' • سنة '+x.year+' • الجزء '+x.part+' • الشهر '+x.month+(x.old===''?' • إدخال جديد':' • كان: '+x.old)+' • '+x.time,c);
+  var m=el('select');for(var i=1;i<=12;i++)m.add(new Option('شهر '+i,i));m.value=x.month;
+  function button(label,decision){var b=el('button',label,c);b.onclick=function(){
+    var all=c.querySelectorAll('button');all.forEach(function(k){k.disabled=true});say('جارٍ الحفظ...');
+    api({decision:decision,row:x.row,id:x.id,part:x.part,month:m.value}).then(function(){c.remove();say('تم ✓')})
+    .catch(function(e){say(e.message);all.forEach(function(k){k.disabled=false})});
+  }}
+  button('اعتماد ✓','approve');c.appendChild(m);button('تصحيح الشهر','fix');button('رفض','reject');
+}
+$('go').onclick=function(){pass=$('pass').value;load()};
+$('pass').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
+$('reload').onclick=load;
+</script></body></html>

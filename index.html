@@ -106,7 +106,10 @@ $('save').addEventListener('click', function () {
   $('save').disabled = true;
   say('جارٍ الحفظ...');
   api('save', { payload: { label: sel.label, year: $('y').value, part: part, month: month } })
-    .then(function () { say('تم حفظ الجزء ' + part + ' بشهر ' + month + ' للطالب ' + who + ' ✓'); progress(); })
+    .then(function (r) {
+      say('تم حفظ الجزء ' + part + ' بشهر ' + month + ' للطالب ' + who + ' ✓');
+      if (sel && sel.name === who) { progNo++; $('prog').textContent = 'المسجَّل لهذه السنة: ' + r.count + ' جزء (' + r.list.join('، ') + ')'; }
+    })
     .catch(fail)
     .then(function () { $('save').disabled = false; });
 });

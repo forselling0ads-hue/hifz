@@ -14,11 +14,12 @@ th{cursor:pointer}
 .bar{height:9px;border-radius:6px;background:#1f8a68}
 #months{display:flex;align-items:flex-end;gap:6px;height:170px}#months div{flex:1;text-align:center;font-size:13px}
 #months i{display:block;background:#1f8a68;border-radius:6px 6px 0 0}
+#list button.center{display:block;width:100%;text-align:right;margin-top:8px;padding:16px;font-weight:700}
 </style></head><body>
 <header><h1>تدقيق إدخالات الموجهين</h1></header>
 <section id="login"><input id="pass" type="password" placeholder="كلمة السر"> <button id="go">دخول</button></section>
 <p id="msg" role="status"></p>
-<main id="app" hidden><button id="reload">تحديث القائمة</button> <button id="all">اعتماد كل المعروض</button><div id="list"></div></main>
+<main id="app" hidden><button id="reload">تحديث القائمة</button> <button id="back" hidden>→ كل المراكز</button> <button id="all" hidden></button><h2 id="title"></h2><div id="list"></div></main>
 <script>
 var API_URL='https://script.google.com/macros/s/AKfycby9QCRpR5fhaJ5wrWDXdzAH2gZ2u639s6uj0ZD0Zl3mA9HQVxQUfhfITeHYU6w4weoIbQ/exec';var pass='';
 function $(i){return document.getElementById(i)}
@@ -26,12 +27,28 @@ function el(t,x,p){var e=document.createElement(t);if(x!==undefined)e.textConten
 function api(d){return fetch(API_URL,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:'review',pass:pass},d))})
   .then(function(r){return r.json()}).then(function(r){if(!r.ok)throw new Error(r.error);return r})}
 function say(t){$('msg').textContent=t}
+var items=[],current=null;
 function load(){say('جارٍ التحميل...');api({}).then(function(r){
-  $('login').hidden=true;$('app').hidden=false;$('list').textContent='';say('غير المدقق: '+r.total);
-  r.list.forEach(card);
+  $('login').hidden=true;$('app').hidden=false;items=r.list;say('');show();
 }).catch(function(e){say(e.message)})}
+function show(){
+  $('list').textContent='';armed=false;$('all').textContent='اعتماد كل إدخالات المركز';
+  $('all').hidden=$('back').hidden=current===null;
+  if(current===null){
+    var by={};items.forEach(function(x){by[x.center]=(by[x.center]||0)+1});
+    $('title').textContent=items.length?'غير المدقق: '+items.length+' • اختر مركزاً':'لا يوجد إدخالات بانتظار التدقيق ✓';
+    Object.keys(by).sort(function(a,b){return by[b]-by[a]}).forEach(function(c){
+      var b=el('button','مركز '+c+' — '+by[c],$('list'));b.className='center';b.onclick=function(){current=c;say('');show()};
+    });
+  }else{
+    var mine=items.filter(function(x){return x.center===current});
+    $('title').textContent='مركز '+current+' • '+mine.length+' بانتظار التدقيق';
+    mine.forEach(card);
+  }
+}
+function done(list){items=items.filter(function(x){return list.indexOf(x)<0});if(!items.some(function(x){return x.center===current}))current=null;show()}
 function card(x){
-  var c=el('section',undefined,$('list'));c.item={row:x.row,id:x.id,part:x.part};
+  var c=el('section',undefined,$('list'));c.x=x;
   el('h2',x.name+' ('+x.id+')',c);
   el('p','مركز '+x.center+' • سنة '+x.year+' • الجزء '+x.part,c);
   el('p',x.old===''?'إدخال جديد: شهر '+x.month:'تعديل: كان شهر '+x.old+' وصار شهر '+x.month,c);
@@ -39,7 +56,7 @@ function card(x){
   var m=el('select');for(var i=1;i<=12;i++)m.add(new Option('شهر '+i,i));m.value=x.month;
   function button(label,decision){var b=el('button',label,c);b.onclick=function(){
     c.hidden=true;say('');
-    api({decision:decision,row:x.row,id:x.id,part:x.part,month:m.value}).then(function(){c.remove();left()})
+    api({decision:decision,row:x.row,id:x.id,part:x.part,month:m.value}).then(function(){say('تم ✓ '+x.name);done([x])})
     .catch(function(e){c.hidden=false;say(x.name+': '+e.message)});
   }}
   button('اعتماد ✓','approve');c.appendChild(m);button('تصحيح الشهر','fix');button('رفض','reject');
@@ -47,13 +64,15 @@ function card(x){
 $('go').onclick=function(){pass=$('pass').value;load()};
 $('pass').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
 $('reload').onclick=load;
-function left(){var n=$('list').querySelectorAll('section:not([hidden])').length;say(n?'تم ✓ باقي بالشاشة: '+n:'خلصت القائمة. اضغط تحديث')}
 var armed=false;
+$('back').onclick=function(){current=null;say('');show()};
 $('all').onclick=function(){
   var cards=Array.from($('list').querySelectorAll('section:not([hidden])'));if(!cards.length)return;
   if(!armed){armed=true;this.textContent='اضغط مرة ثانية لاعتماد '+cards.length;return}
-  armed=false;this.textContent='اعتماد كل المعروض';cards.forEach(function(c){c.hidden=true});say('جارٍ الاعتماد...');
-  api({decision:'approveAll',items:cards.map(function(c){return c.item})}).then(function(r){cards.forEach(function(c){c.remove()});say('اعتُمد '+r.done+'. اضغط تحديث للباقي')})
+  armed=false;this.textContent='اعتماد كل إدخالات المركز';cards.forEach(function(c){c.hidden=true});say('جارٍ الاعتماد...');
+  var sent=cards.map(function(c){return c.x});
+  api({decision:'approveAll',items:sent.map(function(x){return{row:x.row,id:x.id,part:x.part}})})
+  .then(function(r){say('اعتُمد '+r.done);done(sent)})
   .catch(function(e){cards.forEach(function(c){c.hidden=false});say(e.message)});
 };
 </script></body></html>
